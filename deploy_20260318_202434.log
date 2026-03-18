@@ -1,0 +1,17 @@
+20:24:38  ERROR     
+✘ No se encontraron credenciales AWS.
+
+  Opción A — cuenta estándar:
+    export AWS_ACCESS_KEY_ID=AKIA...
+    export AWS_SECRET_ACCESS_KEY=...
+    export AWS_DEFAULT_REGION=us-east-1
+
+  Opción B — sesión temporal (AWS Academy / SSO):
+    export AWS_ACCESS_KEY_ID=ASIA...
+    export AWS_SECRET_ACCESS_KEY=...
+    export AWS_SESSION_TOKEN=...
+    export AWS_DEFAULT_REGION=us-east-1
+
+  Opción C — perfil ~/.aws/credentials:
+    Ajusta 'aws_profile' en CONFIG y ejecuta de nuevo.
+

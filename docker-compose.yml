@@ -1,0 +1,65 @@
+version: '3.9'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: noir_db
+    environment:
+      POSTGRES_DB: noir_detective
+      POSTGRES_USER: noir_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-noir_secret_2157}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U noir_user -d noir_detective"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: noir_backend
+    environment:
+      - DEBUG=${DEBUG:-True}
+      - DB_NAME=noir_detective
+      - DB_USER=noir_user
+      - DB_PASSWORD=${DB_PASSWORD:-noir_secret_2157}
+      - DB_HOST=db
+      - DB_PORT=5432
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - HF_API_KEY=${HF_API_KEY}
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-noir-secret-key-change-in-production-2157}
+      - ALLOWED_HOSTS=localhost,127.0.0.1,backend
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: noir_frontend
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+
+volumes:
+  postgres_data:

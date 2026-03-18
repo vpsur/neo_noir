@@ -1,0 +1,22 @@
+# ══════════════════════════════════════════════════════════════════════════════
+#  requirements.txt — Entorno de despliegue · Neo-Noir Detective
+# ══════════════════════════════════════════════════════════════════════════════
+#
+#  Uso:
+#      python -m venv venv
+#      source venv/bin/activate        # Linux / macOS
+#      venv\Scripts\activate           # Windows
+#      pip install -r requirements.txt
+#      python deploy.py
+#
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── AWS SDK ───────────────────────────────────────────────────────────────────
+boto3>=1.34.0           # Cliente AWS (EC2, S3, etc.)
+botocore>=1.34.0        # Base de boto3 (se instala como dependencia, pin por seguridad)
+
+# ── SSH / SFTP ────────────────────────────────────────────────────────────────
+paramiko>=3.4.0         # Conexión SSH y transferencia de ficheros vía SFTP
+
+# ── Utilidades ────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0    # Carga variables de entorno desde .env (opcional, útil en dev)
