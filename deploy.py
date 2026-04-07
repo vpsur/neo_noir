@@ -15,24 +15,15 @@
           └── Dockerfile
 
   Uso rápido:
-      # Opción A — cuenta estándar AWS
-      export AWS_ACCESS_KEY_ID=AKIA...
-      export AWS_SECRET_ACCESS_KEY=...
-      export AWS_DEFAULT_REGION=us-east-1
-      python deploy.py
+      1. Añade tus credenciales AWS al fichero .env (ver sección AWS más abajo)
+      2. pip install -r requirements.txt
+      3. python deploy.py
 
-      # Opción B — sesión temporal (AWS Academy / SSO)
-      export AWS_ACCESS_KEY_ID=ASIA...
-      export AWS_SECRET_ACCESS_KEY=...
-      export AWS_SESSION_TOKEN=...        ← solo si tienes token de sesión
-      export AWS_DEFAULT_REGION=us-east-1
-      python deploy.py
-
-      # Opción C — perfil en ~/.aws/credentials
-      # Ajusta aws_profile en CONFIG y ejecuta: python deploy.py
+      Las credenciales se leen automáticamente desde .env al arrancar.
+      Nunca las pongas en CONFIG ni las subas a git.
 
   Dependencias:
-      pip install boto3 paramiko
+      pip install -r requirements.txt   (boto3, paramiko, python-dotenv)
 
   Permisos AWS mínimos (solo EC2):
       ec2:Describe* · ec2:RunInstances · ec2:StartInstances
@@ -53,6 +44,43 @@ from pathlib import Path
 from datetime import datetime
 from botocore.exceptions import ClientError, NoCredentialsError
 
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    print("ERROR: Falta python-dotenv. Ejecuta:  pip install -r requirements.txt")
+    sys.exit(1)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CARGA DE CREDENCIALES DESDE .env
+# Lee el .env de la raíz del proyecto e inyecta las variables en os.environ
+# para que boto3 las encuentre automáticamente.
+#
+# Añade estas líneas a tu .env:
+#
+#   # ── AWS credentials ──────────────────────────────────
+#   AWS_ACCESS_KEY_ID=ASIA...
+#   AWS_SECRET_ACCESS_KEY=...
+#   AWS_SESSION_TOKEN=...        # solo AWS Academy / SSO
+#   AWS_DEFAULT_REGION=us-east-1
+# ──────────────────────────────────────────────────────────────────────────────
+
+_env_path = Path(".env")
+if not _env_path.exists():
+    print(
+        "ERROR: No se encontró el fichero .env en el directorio actual.\n"
+        "  Crea uno a partir de .env.example:\n"
+        "    cp .env.example .env\n"
+        "  y añade tus credenciales AWS:\n"
+        "    AWS_ACCESS_KEY_ID=...\n"
+        "    AWS_SECRET_ACCESS_KEY=...\n"
+        "    AWS_SESSION_TOKEN=...   # solo AWS Academy\n"
+        "    AWS_DEFAULT_REGION=us-east-1"
+    )
+    sys.exit(1)
+
+# override=False → las vars ya exportadas en la terminal tienen prioridad
+load_dotenv(dotenv_path=_env_path, override=False)
+
 # ──────────────────────────────────────────────────────────────────────────────
 # CONFIGURACIÓN — ajusta solo este bloque antes de ejecutar
 # ──────────────────────────────────────────────────────────────────────────────
@@ -63,7 +91,7 @@ CONFIG = {
     # AWS_SESSION_TOKEN desde el entorno. Si usas un perfil named, ponlo aquí:
     "aws_profile":  None,           # ej: "mi-perfil"  |  None = usa el entorno
     "aws_region":   "us-east-1",
-    
+
     # ── EC2 ───────────────────────────────────────────────────────────────────
     "instance_type":        "t3.small",             # t3.micro en Free Tier
     "ami_id":               None,                   # None → Ubuntu 22.04 LTS auto
@@ -213,25 +241,26 @@ class EC2Deployer:
             client   = session.client("ec2")
             resource = session.resource("ec2")
             client.describe_availability_zones()  # prueba rápida de credenciales
+
+            # Mostrar qué credenciales se están usando (sin revelar valores)
+            key_id = os.environ.get("AWS_ACCESS_KEY_ID", "")
             log.info("✔ Credenciales AWS OK — región: %s", self.cfg["aws_region"])
+            log.info("  KEY_ID  : %s****%s", key_id[:4], key_id[-4:] if len(key_id) > 8 else "")
             if os.environ.get("AWS_SESSION_TOKEN"):
-                log.info("  ℹ Sesión temporal detectada (AWS_SESSION_TOKEN presente).")
+                log.info("  Tipo    : sesión temporal (AWS Academy / SSO) ✔")
+            else:
+                log.info("  Tipo    : credenciales permanentes (cuenta estándar)")
+
             return client, resource
 
         except NoCredentialsError:
             log.error(
                 "\n✘ No se encontraron credenciales AWS.\n\n"
-                "  Opción A — cuenta estándar:\n"
-                "    export AWS_ACCESS_KEY_ID=AKIA...\n"
-                "    export AWS_SECRET_ACCESS_KEY=...\n"
-                "    export AWS_DEFAULT_REGION=us-east-1\n\n"
-                "  Opción B — sesión temporal (AWS Academy / SSO):\n"
-                "    export AWS_ACCESS_KEY_ID=ASIA...\n"
-                "    export AWS_SECRET_ACCESS_KEY=...\n"
-                "    export AWS_SESSION_TOKEN=...\n"
-                "    export AWS_DEFAULT_REGION=us-east-1\n\n"
-                "  Opción C — perfil ~/.aws/credentials:\n"
-                "    Ajusta 'aws_profile' en CONFIG y ejecuta de nuevo.\n"
+                "  Añade estas líneas a tu .env y vuelve a ejecutar:\n\n"
+                "    AWS_ACCESS_KEY_ID=ASIA...         ← o AKIA... si no es Academy\n"
+                "    AWS_SECRET_ACCESS_KEY=...\n"
+                "    AWS_SESSION_TOKEN=...              ← solo AWS Academy / SSO\n"
+                "    AWS_DEFAULT_REGION=us-east-1\n"
             )
             sys.exit(1)
         except ClientError as e:
@@ -294,7 +323,7 @@ class EC2Deployer:
             log.info("→ Creando Security Group '%s'...", sg_name)
             sg = self.ec2.create_security_group(
                 GroupName=sg_name,
-                Description="noir-detective — gestionado por deploy.py",
+                Description="noir-detective - gestionado por deploy.py",
             )
             sg_id = sg["GroupId"]
             self.ec2.create_tags(
